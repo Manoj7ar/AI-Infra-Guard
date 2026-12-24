@@ -21,6 +21,7 @@ package websocket
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -82,6 +83,33 @@ type EvaluationDataset struct {
 	Recommendation int                  `json:"recommendation,omitempty"`
 	Language       string               `json:"language,omitempty"`
 	Data           []EvaluationDataItem `json:"data"`
+}
+
+// knowledgePageBounds returns a [start, end) window into a list of length total.
+// page and size come from query parameters, so the multiply can overflow and
+// produce a negative index; clamp the window instead of slicing with it.
+func knowledgePageBounds(page, size, total int) (int, int) {
+	if total < 0 {
+		total = 0
+	}
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = 10
+	}
+	if page-1 > 0 && page-1 > math.MaxInt/size {
+		return total, total
+	}
+	start := (page - 1) * size
+	if start >= total {
+		return total, total
+	}
+	end := start + size
+	if end < start || end > total {
+		end = total
+	}
+	return start, end
 }
 
 // 获取指纹列表，支持分页和名字模糊
@@ -183,14 +211,7 @@ func HandleListFingerprints(c *gin.Context) {
 
 	// 6. 分页
 	total := len(filteredFingerprints)
-	start := (page - 1) * size
-	end := start + size
-	if start > total {
-		start = total
-	}
-	if end > total {
-		end = total
-	}
+	start, end := knowledgePageBounds(page, size, total)
 	items := filteredFingerprints[start:end]
 
 	// 7. 返回
@@ -445,14 +466,7 @@ func HandleListVulnerabilities() gin.HandlerFunc {
 		}
 		// 5. 分页
 		total := len(filteredVuls)
-		start := (page - 1) * size
-		end := start + size
-		if start > total {
-			start = total
-		}
-		if end > total {
-			end = total
-		}
+		start, end := knowledgePageBounds(page, size, total)
 		items := filteredVuls[start:end]
 
 		// 6. 返回
@@ -788,14 +802,7 @@ func HandleListEvaluations(c *gin.Context) {
 
 	// 6. 分页
 	total := len(filteredEvaluations)
-	start := (page - 1) * size
-	end := start + size
-	if start > total {
-		start = total
-	}
-	if end > total {
-		end = total
-	}
+	start, end := knowledgePageBounds(page, size, total)
 	items := filteredEvaluations[start:end]
 
 	// 7. 返回
